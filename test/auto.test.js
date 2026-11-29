@@ -151,19 +151,19 @@ test('振り分け：盤がいっぱいで出せる物がなければ、一番�
   assert.ok(r.state.run.prep > prep);
 });
 
-test('振り分けの割合：10%刻みで合わせて100%、±で動かす', () => {
+test('振り分けの比：使い道ごとに0〜10、±はその使い道だけ動かす。出すランクは7まで（1.2.0）', () => {
   const s = opened('split');
-  assert.equal(setSplit(s, { ratio: { prep: 5 } }).ok, false, '合わせて100%でない');
   const t = setSplit(s, { ratio: { prep: 5, grow: 2 } }).state;
   assert.deepEqual(t.split.ratio, { prep: 5, grow: 2, forge: 2, workshop: 1 });
   const u = nudgeSplit(t, 'workshop', 1).state;
-  assert.equal(u.split.ratio.workshop, 2);
-  assert.equal(u.split.ratio.prep, 4, '一番多い出口から引く');
-  assert.equal(Object.values(u.split.ratio).reduce((a, v) => a + v, 0), 10);
-  const v = nudgeSplit(u, 'prep', -1).state;
-  assert.equal(v.split.ratio.prep, 3);
-  assert.equal(Object.values(v.split.ratio).reduce((a, x) => a + x, 0), 10);
-  assert.equal(setSplit(s, { minRank: 9 }).state.split.minRank, SPLIT.maxRank);
+  assert.deepEqual(u.split.ratio, { prep: 5, grow: 2, forge: 2, workshop: 2 }, 'ほかは動かない');
+  const z = setSplit(u, { ratio: { forge: 0, workshop: 0 } }).state;
+  assert.deepEqual(z.split.ratio, { prep: 5, grow: 2, forge: 0, workshop: 0 }, '2か所を0に');
+  assert.equal(splitExit(z, 10) === 'forge' || splitExit(z, 10) === 'workshop', false);
+  assert.equal(setSplit(s, { ratio: { prep: 0, grow: 0, forge: 0, workshop: 0 } }).ok, false, '全部0は不可');
+  assert.equal(nudgeSplit(setSplit(s, { ratio: { prep: 10 } }).state, 'prep', 1).ok, false, '10まで');
+  assert.equal(setSplit(s, { minRank: 9 }).state.split.minRank, 7);
+  assert.equal(SPLIT.maxRank, 7);
 });
 
 test('マージの職人の「5個を待つ」：5個そろうまで合わせない。空きが2つ以下なら3個でも', () => {

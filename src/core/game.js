@@ -442,35 +442,21 @@ export function setSplit(state, patch) {
   if (patch.minRank !== undefined) sp.minRank = Math.max(1, Math.min(SPLIT.maxRank, Math.round(patch.minRank)));
   if (patch.ratio) {
     const next = { ...sp.ratio };
-    for (const [x, v] of Object.entries(patch.ratio)) if (x in next) next[x] = Math.max(0, Math.min(10, Math.round(v)));
-    const sum = Object.values(next).reduce((a, v) => a + v, 0);
-    if (sum !== 10) return { state, ok: false, reason: '割合は合わせて100%' };
+    for (const [x, v] of Object.entries(patch.ratio)) if (x in next) next[x] = Math.max(0, Math.min(SPLIT.maxRatio, Math.round(v)));
+    if (!EXITS.some((x) => state.open.exits.includes(x) && next[x] > 0)) return { state, ok: false, reason: '開いている使い道のどれかを1以上に' };
     sp.ratio = next;
     sp.fed = { prep: 0, grow: 0, forge: 0, workshop: 0 };
   }
   return { state: s, ok: true };
 }
 
-// 割合を1つの出口で ±10% 動かす（ほかの出口から順に引く・足す）。
+// 比を1つの使い道だけ ±1 する（ほかは動かさない。遊んだ人の要望 1.2.0）。
 export function nudgeSplit(state, exit, dir) {
   const sp = state.split ?? newSplit();
-  const r = { ...sp.ratio };
-  if (!(exit in r)) return { state, ok: false };
-  if (dir > 0) {
-    if (r[exit] >= 10) return { state, ok: false };
-    // 一番多い出口から1つ引く
-    const from = EXITS.filter((x) => x !== exit && r[x] > 0).sort((a, b) => r[b] - r[a])[0];
-    if (!from) return { state, ok: false };
-    r[from] -= 1;
-    r[exit] += 1;
-  } else {
-    if (r[exit] <= 0) return { state, ok: false };
-    // 一番少ない開いた出口へ1つ足す
-    const to = EXITS.filter((x) => x !== exit && state.open.exits.includes(x)).sort((a, b) => r[a] - r[b])[0] ?? EXITS.find((x) => x !== exit);
-    r[exit] -= 1;
-    r[to] += 1;
-  }
-  return setSplit(state, { ratio: r });
+  if (!(exit in sp.ratio)) return { state, ok: false };
+  const v = sp.ratio[exit] + Math.sign(dir);
+  if (v < 0 || v > SPLIT.maxRatio) return { state, ok: false };
+  return setSplit(state, { ratio: { [exit]: v } });
 }
 
 // まとめ職人を休ませる（遊んだ人の要望 1.1.0）。off のあいだは荷車に触らない。

@@ -93,3 +93,26 @@ test('腕だめしの大きい盤は、作るのが遅い変えルールの組�
     assert.ok(!(r.includes('elem') && r.includes('hidden')), n.id);
   }
 });
+
+test('守りの巻物：最初から罠でないマスが全部開いている巻物は出さない（十字＋連結。1.2.0）', async () => {
+  const { startScroll, scrollOpen } = await import('../src/core/dojo.js');
+  const { SCHOOLS } = await import('../src/data/schools.js');
+  const tree = SCHOOLS.guard.tree;
+  for (const lv of [1, 2, 3]) {
+    for (let rep = 0; rep < 6; rep++) {
+      let s = createGame();
+      s.open.unlocks.push('stage:dojo', 'school:guard');
+      for (const n of tree) s.dojo.nodes[n.id] = { skill: 6 };
+      s.dojo.nodes.shingan = { skill: lv * 2 };
+      s.dojo.drawn = rep * 7 + lv;
+      const r = startScroll(s, 'shingan');
+      assert.equal(r.ok, true);
+      s = r.state;
+      const p = s.dojo.scroll.puzzle;
+      const safe = p.mines.filter((m) => !m).length;
+      assert.ok(s.dojo.scroll.opened.length < safe, '開けるマスが残っている');
+      for (let i = 0; i < p.mines.length && s.dojo.scroll; i++) if (!p.mines[i] && !s.dojo.scroll.opened.includes(i)) s = scrollOpen(s, i).state;
+      assert.equal(s.dojo.scroll, null, '全部開けると解き終わる');
+    }
+  }
+});
