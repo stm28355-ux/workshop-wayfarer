@@ -33,7 +33,8 @@ export const EXITS = Object.freeze(['prep', 'grow', 'forge', 'workshop']);
 export const MERGE_CRAFTER = Object.freeze({ everyTicks: 30, speedMult: 0.8, rank: 1, waitEmpty: 2 });
 
 // 振り分け（判定表 第11回 B）。割合は10%刻み（数は10分の1）。出すランク以上の物を everyTicks 刻みに1個。
-export const SPLIT = Object.freeze({ everyTicks: 30, minRank: 3, maxRank: 6, ratio: { prep: 4, grow: 3, forge: 2, workshop: 1 } });
+// ratio は比（使い道ごとに 0〜maxRatio、合わせて1以上。遊んだ人の要望 1.2.0：10%刻みで合計100%は動かしにくい）。maxRank は一番上のランク7まで。
+export const SPLIT = Object.freeze({ everyTicks: 30, minRank: 3, maxRank: 7, maxRatio: 10, ratio: { prep: 4, grow: 3, forge: 2, workshop: 1 } });
 
 // 工房で上げる物の費用（判定表 第3回 E4）。n は今までに上げた回数。
 // arm：職人が合わせられるランク＋1。speed：職人の間×0.8。widen：盤を列か段1つ（交互）、7×6まで。

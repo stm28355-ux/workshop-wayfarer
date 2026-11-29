@@ -38,15 +38,16 @@ export function createAutoUI({ get, set, log }) {
     if (key === lastSplit) return;
     lastSplit = key;
     const total = EXITS.reduce((a, x) => a + sp.fed[x], 0);
+    const sum = EXITS.filter((x) => s.open.exits.includes(x)).reduce((a, x) => a + sp.ratio[x], 0);
     el.innerHTML = `<h3>振り分け <button type="button" class="mini" data-sact="on" aria-pressed="${sp.on}">${sp.on ? '動いている（止める）' : '止めている（動かす）'}</button></h3>` +
-      `<p class="small quiet">ランク${sp.minRank}以上の物を${SPLIT.everyTicks / TICKS_PER_SEC}秒に1個、割合に一番足りない使い道へ。` +
+      `<p class="small quiet">ランク${sp.minRank}以上の物を${SPLIT.everyTicks / TICKS_PER_SEC}秒に1個、比に一番足りない使い道へ。比は使い道ごとに0〜${SPLIT.maxRatio}（0なら入れない）。` +
       ` <span class="nowrap">出すランク <button type="button" class="mini" data-sact="rank" data-dir="-1" aria-label="出すランクを下げる">−</button> <b class="num">${sp.minRank}</b> <button type="button" class="mini" data-sact="rank" data-dir="1" aria-label="出すランクを上げる">＋</button></span></p>` +
       '<div class="split-rows">' +
       rows.map(([x, r, op, fed]) => `<div class="split-row${op ? '' : ' locked'}"><span>${EXIT_NAMES[x]}</span>` +
-        `<button type="button" class="mini" data-sact="nudge" data-exit="${x}" data-dir="-1" aria-label="${EXIT_NAMES[x]}を10%減らす" ${r <= 0 ? 'disabled' : ''}>−</button>` +
-        `<b class="num">${r * 10}%</b>` +
-        `<button type="button" class="mini" data-sact="nudge" data-exit="${x}" data-dir="1" aria-label="${EXIT_NAMES[x]}を10%増やす" ${r >= 10 ? 'disabled' : ''}>＋</button>` +
-        `<small class="num quiet">${total ? `入れた ${Math.round((fed / total) * 100)}%` : ''}</small></div>`).join('') +
+        `<button type="button" class="mini" data-sact="nudge" data-exit="${x}" data-dir="-1" aria-label="${EXIT_NAMES[x]}の比を1減らす" ${r <= 0 ? 'disabled' : ''}>−</button>` +
+        `<b class="num">${r}</b>` +
+        `<button type="button" class="mini" data-sact="nudge" data-exit="${x}" data-dir="1" aria-label="${EXIT_NAMES[x]}の比を1増やす" ${r >= SPLIT.maxRatio ? 'disabled' : ''}>＋</button>` +
+        `<small class="num quiet">${op && sum ? `${Math.round((r / sum) * 100)}%` : ''}${total ? `・入れた ${Math.round((fed / total) * 100)}%` : ''}</small></div>`).join('') +
       '</div>';
   }
   $('split').addEventListener('click', (e) => {

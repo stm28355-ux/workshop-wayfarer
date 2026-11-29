@@ -18,6 +18,19 @@ export function gearName(kind, slot) {
   return GEAR_KINDS[kind][slot].name;
 }
 
+// 打つと何が伸びるか（判定表 第27回 Q4：最初に作るとき何が伸びるのか分からない）
+export function statWhat(kind, slot) {
+  const stat = statOf(kind, slot);
+  if (stat === 'weapon') {
+    const w = GEAR_KINDS[kind].weapon;
+    return `攻撃が伸びる（×${w.atk}・${intervalText(w.ticks, TICKS_PER_SEC)}秒に1回）`;
+  }
+  return {
+    hp: 'HP が伸びる', guard: '1回に受けるダメージを引く', ward: '受けるダメージを −%',
+    atk: '攻撃を ＋%', regen: '歩く間の回復を ＋%', speed: '攻撃の速さを ＋%', cast: '札の時間を −%',
+  }[stat] ?? '';
+}
+
 // 主の数値の言い方。
 export function statText(stat, v) {
   if (stat === 'weapon') return `攻撃＋${r1(v)}`;
@@ -178,14 +191,14 @@ export function createForgeUI({ get, set, log }) {
       const modeName = { new: '初めて', up: '格上げ', add: '加算' };
       h += '<div class="step can-list"><span class="step-name">今打てる物</span>' + can.map((c) =>
         `<button type="button" class="opt${ui.kind === c.kind && ui.slot === c.slot && ui.tier === c.tier ? ' sel' : ''}" data-act="pick" data-kind="${c.kind}" data-slot="${c.slot}" data-tier="${c.tier}">` +
-        `<span class="gear-art">${gearArt(c.kind, c.slot, 20)}</span>${gearName(c.kind, c.slot)}<small>格${c.tier}・${modeName[c.mode] ?? ''}</small></button>`).join('') + '</div>';
+        `<span class="gear-art">${gearArt(c.kind, c.slot, 20)}</span>${gearName(c.kind, c.slot)}<small>格${c.tier}・${modeName[c.mode] ?? ''}</small><small>${statWhat(c.kind, c.slot)}</small></button>`).join('') + '</div>';
     }
     if (!ui.kind) return h + '<p class="quiet">素材を選ぶ。</p>';
     const slots = slotsOf(ui.kind);
     h += '<div class="step"><span class="step-name">作る物</span>' + slots.map((sl) => {
       const it = s.gear.items[itemKey(ui.kind, sl)];
       const sub = it ? `格${it.tier}` : 'まだない';
-      return `<button type="button" class="opt${ui.slot === sl ? ' sel' : ''}" data-act="slot" data-slot="${sl}">${gearName(ui.kind, sl)}<small>${SLOTS[sl].name}・${sub}</small></button>`;
+      return `<button type="button" class="opt${ui.slot === sl ? ' sel' : ''}" data-act="slot" data-slot="${sl}">${gearName(ui.kind, sl)}<small>${SLOTS[sl].name}・${sub}</small><small>${statWhat(ui.kind, sl)}</small></button>`;
     }).join('') + '</div>';
     if (!ui.slot) return h;
     const stat = statOf(ui.kind, ui.slot);
@@ -193,7 +206,7 @@ export function createForgeUI({ get, set, log }) {
     for (let t = 1; t <= GEAR.tierMax; t++) {
       const p = planOf(s.gear.items, ui.kind, ui.slot, t);
       const what = p.mode === 'new' ? '初めて打つ' : p.mode === 'up' ? '格上げ（加算は引き継ぐ）' : p.mode === 'add' ? `加算 あと${p.left}回` : '加算は使い切った';
-      const gain = p.mode === 'add' ? `＋${r1(baseOf(stat, t) * GEAR.addRate)}×出来` : `基本 ${r1(baseOf(stat, t))}×出来`;
+      const gain = p.mode === 'add' ? `加算 ${statText(stat, baseOf(stat, t) * GEAR.addRate)}×出来` : `基礎 ${statText(stat, baseOf(stat, t))}×出来`;
       h += `<button type="button" class="opt${ui.tier === t ? ' sel' : ''}" data-act="tier" data-tier="${t}" ${p.mode === 'full' ? 'disabled' : ''}>` +
         `格${t}<small>${what}</small><small class="num">${KINDS[ui.kind].name} ${gearCost(t)}・${gain}</small></button>`;
     }

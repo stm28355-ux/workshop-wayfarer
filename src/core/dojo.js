@@ -215,13 +215,19 @@ function makeScroll(s, node, level, seedOf, given = null) {
     };
     return { state: s, ok: true };
   }
-  let g = null;
-  for (let k = 0; k < 5 && !g; k++) g = generate({ ...spec, seed: seedOf(k) });
+  // 守り：最初に見えるマスから0の所を開いていくと、罠でないマスが全部開いてしまう巻物がある（十字＋連結など）。
+  // それだと解き終わりにならず罠を押すしかないので、作り直す（遊んだ人の要望 1.2.0）
+  let g = null, p = null, opened = [];
+  for (let k = 0; k < 12 && !g; k++) {
+    g = generate({ ...spec, seed: seedOf(k) });
+    if (!g) continue;
+    p = g.puzzle;
+    opened = [];
+    for (const i of p.shown) openArea(p, opened, i);
+    if (opened.length >= p.mines.filter((m) => !m).length) g = null;
+  }
   if (!g) return { state: s, ok: false, reason: '巻物を作れなかった' };
   d.drawn += 1;
-  const p = g.puzzle;
-  const opened = [];
-  for (const i of p.shown) openArea(p, opened, i);
   d.scroll = {
     node: id, level, puzzle: p, opened, flags: [], sure: [], wrong: [], mistakes: 0,
     techs: techsFor(s, node, level), guard: false, hints: [], done: false,
