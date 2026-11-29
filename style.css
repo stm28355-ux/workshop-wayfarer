@@ -512,7 +512,7 @@ dialog li { margin-bottom: 6px; }
 
 /* 召喚の巻物（部屋分け）・隠密の巻物（灯り）工程7d */
 .rooms-wrap { position: relative; width: min(100%, calc(var(--w) * 52px)); aspect-ratio: var(--w) / var(--h); margin: 6px 0; }
-.rooms { display: grid; grid-template-columns: repeat(var(--w), 1fr); width: 100%; height: 100%; border: 2px solid var(--ink); user-select: none; -webkit-user-select: none; touch-action: none; }
+.rooms { display: grid; grid-template-columns: repeat(var(--w), minmax(0, 1fr)); grid-template-rows: repeat(var(--h), minmax(0, 1fr)); width: 100%; height: 100%; border: 2px solid var(--ink); user-select: none; -webkit-user-select: none; touch-action: none; }
 .rc { position: relative; border: 1px dashed #3a414c; background: #2a2f37; color: var(--ink); padding: 0; cursor: pointer; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .rc .clue { font-size: 1.15rem; }
 .rc .clue.e0, .rc small.e0 { color: #e2623f; } .rc .clue.e1, .rc small.e1 { color: #4a8fe0; } .rc .clue.e2, .rc small.e2 { color: #7fc8e8; } .rc .clue.e3, .rc small.e3 { color: #e8c84a; }

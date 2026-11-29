@@ -6,7 +6,7 @@ import {
 } from '../core/dojo.js';
 import { roomsBoardHtml, lampsBoardHtml, ROOM_RULE_TEXT, LAMP_RULE_TEXT } from './dojo7d-view.js';
 import { NONO_RULES } from '../core/nonogram.js';
-import { ELEMENT_NAMES } from '../core/sudoku.js';
+import { ELEMENT_NAMES, REACT_PAIRS } from '../core/sudoku.js';
 import { SLASH, BACK } from '../core/mirrors.js';
 import { nonoBoardHtml } from './nono-view.js';
 import { sudoBoardHtml, beamBoardHtml, SUDO_RULE_TEXT, BEAM_RULE_TEXT } from './magic-view.js';
@@ -35,6 +35,12 @@ export function createDojoUI({ get, set, log }) {
     if (card) return `${CARD_KINDS[card.type]}の札：${card.text}`;
     if (n.text) return n.text;
     return n.locked ?? '';
+  }
+
+  // 反応の印の説明：反応する組は盤の大きさで違う（6×6 は火と風・水と土も。判定表 第28回の一言）
+  function reactText(n) {
+    const pairs = REACT_PAIRS[n].map(([a, c]) => `${ELEMENT_NAMES[a]}と${ELEMENT_NAMES[c]}`).join('・');
+    return `隣り合うマスの間の ◆ は「反応する組」（${pairs}）。◆ のない所は反応しない組`;
   }
 
   function specText(spec) {
@@ -579,7 +585,7 @@ export function createDojoUI({ get, set, log }) {
     const n = nodeOf(sc.node);
     let h = titleHtml(s, sc, n);
     const base = `<b>属性の数独</b>：各行・各列・太線の囲みに ${ELEMENT_NAMES.slice(0, p.n).join('・')} が1つずつ`;
-    h += `<p class="small scroll-rule">${base}${p.rules.map((r) => `<br><b>${SUDO_RULE_TEXT[r].name}</b>：${SUDO_RULE_TEXT[r].text}${r === 'react' && p.n === 6 ? '・火と風・水と土' : ''}`).join('')}</p>`;
+    h += `<p class="small scroll-rule">${base}${p.rules.map((r) => `<br><b>${SUDO_RULE_TEXT[r].name}</b>：${r === 'react' ? reactText(p.n) : SUDO_RULE_TEXT[r].text}`).join('')}</p>`;
     if (!['place', 'note'].includes(ui.mode)) ui.mode = 'place';
     if (!(ui.elem < p.n)) ui.elem = 0;
     h += `<div class="dojo-bar"><span class="num">あと ${sudoLeft(sc)}マス　ミス ${sc.mistakes}</span>` +
