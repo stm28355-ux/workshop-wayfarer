@@ -54,6 +54,23 @@ const MATERIAL = {
     .tint(3, 12, 14, 14, C.stoneD).px1(11, 9, C.stoneD).px1(7, 11, C.stoneL).outline(C.ink),
 };
 
+// ランクで絵を変える（遊んだ人の要望 1.1.0：「マージ上限があるなら、鉱石の見た目を状態に合わせて」）。
+// ランク1〜3：かけら → 塊（大きさは画面の CSS）。ランク4〜6：光る塊。ランク7（一番上・もうまとまらない）：鉱石は延べ棒、欠片は磨いた宝石。
+const PAL = {
+  iron: [C.iron, C.ironL, C.ironD], copper: [C.copper, C.copperL, C.copperD], mithril: [C.mith, C.mithL, C.mithD],
+  dragon: [C.scale, C.scaleL, C.scaleD], star: [C.star, C.starL, '#26213a'], stone: [C.stone, C.stoneL, C.stoneD],
+  fire: [C.fire, C.fireL, C.fireD], ice: [C.ice, C.iceL, C.iceD], thunder: [C.thunder, C.thunderL, C.thunderD], wind: [C.wind, C.windL, C.windD],
+};
+const SHARDS = new Set(['fire', 'ice', 'thunder', 'wind']);
+const shine = (base) => (g) => base(g).px1(3, 3, '#ffffff').px1(2, 3, C.glint).px1(4, 3, C.glint).px1(3, 2, C.glint).px1(3, 4, C.glint).px1(13, 12, '#ffffff').px1(12, 1, '#ffffff');
+const ingot = ([b, l, d]) => (g) => g.poly([[1, 13], [3, 7], [13, 7], [15, 13]], b).poly([[3, 7], [13, 7], [12, 9], [4, 9]], l).tint(1, 12, 15, 13, d)
+  .px1(5, 8, '#ffffff').px1(6, 8, '#ffffff').px1(11, 11, C.glint).outline(C.ink);
+const gem = ([b, l, d]) => (g) => g.poly([[4, 3], [12, 3], [15, 7], [8, 15], [1, 7]], b).poly([[4, 3], [12, 3], [10, 7], [6, 7]], l).poly([[1, 7], [6, 7], [8, 15]], d)
+  .line(6, 7, 10, 7, '#ffffff').px1(7, 4, '#ffffff').outline(C.ink);
+function rankStage(rank) {
+  return rank >= 7 ? 'max' : rank >= 4 ? 'shine' : 'base';
+}
+
 // ───── 勇者（立ち・歩き・打つ） ─────
 function heroBase(g, legs) {
   g.rect(4, 8, 11, 14, C.cape).rect(4, 13, 11, 14, C.capeD)
@@ -137,8 +154,12 @@ function draw(key, fn, size, cls) {
   return cache.get(k);
 }
 
-export function materialArt(kind, size = 32) {
-  return MATERIAL[kind] ? draw(`m:${kind}`, MATERIAL[kind], size, 'px') : '';
+export function materialArt(kind, size = 32, rank = 1) {
+  if (!MATERIAL[kind]) return '';
+  const st = rankStage(rank);
+  if (st === 'base' || !PAL[kind]) return draw(`m:${kind}`, MATERIAL[kind], size, 'px');
+  if (st === 'shine') return draw(`m:${kind}:shine`, shine(MATERIAL[kind]), size, 'px');
+  return draw(`m:${kind}:max`, SHARDS.has(kind) ? gem(PAL[kind]) : ingot(PAL[kind]), size, 'px');
 }
 export function heroArt(pose = 'stand', size = 48) {
   return draw(`h:${pose}`, HERO[pose] ?? HERO.stand, size, `px hero-${pose}`);

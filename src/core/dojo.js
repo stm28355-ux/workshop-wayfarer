@@ -138,14 +138,63 @@ export function startScroll(state, id) {
   const d = ensure(s);
   const node = nodeOf(id);
   const level = levelOf(s, id);
-  const spec = scrollSpec(node, level);
   const no = ALL_NODES.indexOf(node) + 1;
-  const seedOf = (k) => no * 100000 + level * 10000 + d.drawn * 10 + k;
+  return makeScroll(s, node, level, (k) => no * 100000 + level * 10000 + d.drawn * 10 + k);
+}
+
+// 腕だめし（遊んだ人の要望 1.1.0）：開いている流派の巻物を、選んだ大きさ（段1〜5）で次々に解く。
+// 熟練は入らず、門下生の形も増えない。変えルールは、その流派の節から順に巡る。
+export const PRACTICE_SCHOOLS = Object.freeze(['guard', 'sword', 'magic', 'bow', 'summon', 'stealth']);
+// 選べる大きさ（一辺）。修練場の2つの大きさに、作る道具が1秒以内に作れる大きさを足した（ピクロス15・守りと召喚と隠密10）。
+// 弓（鏡）は 8×8 から作るのが急に遅くなり、魔法（数独）は 6×6 までなので、修練場と同じ。
+export const PRACTICE_SIZES = Object.freeze({ guard: [5, 6, 8, 10], sword: [5, 7, 10, 15], magic: [4, 6], bow: [5, 7], summon: [5, 7, 10], stealth: [5, 7, 10] });
+export function practiceSpec(school, node, size) {
+  const z = PRACTICE_SIZES[school][size];
+  if (school === 'magic') return scrollSpec(node, z === 4 ? 0 : 3);
+  const base = scrollSpec(node, size === 0 ? 0 : 3);
+  const spec = { ...base, w: z, h: z };
+  if (school === 'guard') spec.count = Math.max(1, Math.round((base.count * z * z) / (base.w * base.h)));
+  // ピクロス 15×15 は色と合計があると作るのに15秒を超える（tools/practice-check.mjs）。鏡だけ残す
+  if (school === 'sword' && z >= 15) spec.rules = spec.rules.filter((r) => r === 'mirror');
+  return spec;
+}
+export function practiceCheck(state, school, size) {
+  if (!state.open.unlocks.includes('stage:dojo')) return { ok: false, reason: '修練場は地域2のボスを倒すと開く' };
+  if (!SCHOOLS[school] || !schoolOpen(state, school)) return { ok: false, reason: 'まだ開いていない流派' };
+  if (!(size >= 0 && size < PRACTICE_SIZES[school].length)) return { ok: false, reason: 'ない大きさ' };
+  if (state.dojo?.scroll) return { ok: false, reason: '解いている巻物がある' };
+  return { ok: true };
+}
+export function startPractice(state, school, size) {
+  const c = practiceCheck(state, school, size);
+  if (!c.ok) return { state, ok: false, reason: c.reason };
+  const s = clone(state);
+  const d = ensure(s);
+  if (!d.practice) d.practice = { drawn: 0, solved: {} };
+  const nodes = SCHOOLS[school].tree.filter((n) => !n.locked);
+  // 作れない組み合わせ（大きい盤と重い変えルール）は次の節の変えルールへ
+  for (let tries = 0; tries < nodes.length; tries++) {
+    const n = d.practice.drawn;
+    d.practice.drawn += 1;
+    const node = nodes[n % nodes.length];
+    const r = makeScroll(s, node, size, (k) => 7000000 + n * 50 + size * 10 + k, practiceSpec(school, node, size));
+    if (!r.ok) continue;
+    r.state.dojo.scroll.practice = { school, size, side: PRACTICE_SIZES[school][size] };
+    r.state.dojo.scroll.techs = {};
+    return r;
+  }
+  return { state, ok: false, reason: '巻物を作れなかった' };
+}
+
+function makeScroll(s, node, level, seedOf, given = null) {
+  const d = s.dojo;
+  const id = node.id;
+  const spec = given ?? scrollSpec(node, level);
   if (['sudo', 'beam', 'rooms', 'lamps'].includes(spec.kind)) {
     const GEN = { sudo: generateSudo, beam: generateBeams, rooms: generateRooms, lamps: generateLamps };
     let g = null;
     for (let k = 0; k < 5 && !g; k++) g = GEN[spec.kind]({ ...spec, seed: seedOf(k) });
-    if (!g) return { state, ok: false, reason: '巻物を作れなかった' };
+    if (!g) return { state: s, ok: false, reason: '巻物を作れなかった' };
     d.drawn += 1;
     const common = { kind: spec.kind, node: id, level, puzzle: g.puzzle, wrong: [], mistakes: 0, techs: techsFor(s, node, level), guard: false, hints: [], done: false };
     if (spec.kind === 'sudo') d.scroll = { ...common, values: {}, notes: {} };
@@ -155,8 +204,8 @@ export function startScroll(state, id) {
   }
   if (spec.kind === 'nono') {
     let g = null;
-    for (let k = 0; k < 5 && !g; k++) g = generateNono({ ...spec, seed: no * 100000 + level * 10000 + d.drawn * 10 + k });
-    if (!g) return { state, ok: false, reason: '巻物を作れなかった' };
+    for (let k = 0; k < 5 && !g; k++) g = generateNono({ ...spec, seed: seedOf(k) });
+    if (!g) return { state: s, ok: false, reason: '巻物を作れなかった' };
     d.drawn += 1;
     d.scroll = {
       kind: 'nono', node: id, level, puzzle: g.puzzle, paint: {}, xs: [], sureX: [], wrong: [], mistakes: 0,
@@ -165,8 +214,8 @@ export function startScroll(state, id) {
     return { state: s, ok: true };
   }
   let g = null;
-  for (let k = 0; k < 5 && !g; k++) g = generate({ ...spec, seed: no * 100000 + level * 10000 + d.drawn * 10 + k });
-  if (!g) return { state, ok: false, reason: '巻物を作れなかった' };
+  for (let k = 0; k < 5 && !g; k++) g = generate({ ...spec, seed: seedOf(k) });
+  if (!g) return { state: s, ok: false, reason: '巻物を作れなかった' };
   d.drawn += 1;
   const p = g.puzzle;
   const opened = [];
@@ -193,6 +242,14 @@ function finishIfDone(s, events) {
 // 解けた：熟練を足し、人が解いた形を覚える。
 function finishScroll(s, events) {
   const sc = s.dojo.scroll;
+  if (sc.practice) {
+    // 腕だめしは数えるだけ（熟練・形・巻物の数は増えない）
+    const k = sc.practice.school;
+    s.dojo.practice.solved[k] = (s.dojo.practice.solved[k] ?? 0) + 1;
+    s.dojo.scroll = null;
+    events.push({ type: 'practice', school: k, size: sc.practice.size, side: sc.practice.side, mistakes: sc.mistakes, solved: s.dojo.practice.solved[k] });
+    return;
+  }
   const before = levelOf(s, sc.node);
   const gain = skillGain(sc.mistakes);
   const nd = s.dojo.nodes[sc.node] ?? { skill: 0 };

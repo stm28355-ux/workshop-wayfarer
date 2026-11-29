@@ -2,7 +2,7 @@
 import {
   levelOf, skillOf, isNodeOpen, nodeStats, scrollSpec, scrollCheck, startScroll, scrollOpen, scrollFlag, scrollTech, quitScroll, nodeOf, LEVEL_MAX, shapeKey,
   scrollPaint, scrollMark, schoolOpen, scrollPlace, scrollNote, scrollMirror, sudoLeft, beamLeft,
-  scrollRoom, scrollLamp, lampLeft,
+  scrollRoom, scrollLamp, lampLeft, startPractice, PRACTICE_SCHOOLS, PRACTICE_SIZES,
 } from '../core/dojo.js';
 import { roomsBoardHtml, lampsBoardHtml, ROOM_RULE_TEXT, LAMP_RULE_TEXT } from './dojo7d-view.js';
 import { NONO_RULES } from '../core/nonogram.js';
@@ -23,7 +23,7 @@ const KIND = { small: '小', tech: '技', card: '札', secret: '奥義', cross: 
 const STAT = { hp: '最大HP ＋', atk: '攻撃 ＋', taken: '受けるダメージ −', regen: '歩く間の回復 ＋', speed: '攻撃の速さ ＋', bleed: '出血のダメージ ＋' };
 
 export function createDojoUI({ get, set, log }) {
-  const ui = { node: 'kamae', school: 'guard', mode: 'open', tech: null, glow: null, last: null, view: 'tree', region: null, pick: null, slot: null };
+  const ui = { node: 'kamae', school: 'guard', mode: 'open', tech: null, glow: null, last: null, view: 'tree', region: null, pick: null, slot: null, pschool: 'sword', plevel: 1, pdone: null };
   const firstOf = (school) => SCHOOLS[school].tree[0].id;
   let lastKey = '';
   const side = $('dojo-side');
@@ -49,7 +49,10 @@ export function createDojoUI({ get, set, log }) {
 
   function handle(events) {
     for (const e of events ?? []) {
-      if (e.type === 'scroll') {
+      if (e.type === 'practice') {
+        ui.pdone = e;
+        log(`腕だめし：${SCHOOLS[e.school].name}の巻物を解いた（${e.solved}枚目）`, 'good');
+      } else if (e.type === 'scroll') {
         const n = nodeOf(e.node);
         ui.last = e;
         log(`${n.name}の巻物を解いた（熟練＋${e.gain}${e.mistakes ? `・ミス${e.mistakes}` : ''}）${e.to > e.from ? `　${e.to}/5 に上がった` : ''}`, 'good');
@@ -61,6 +64,13 @@ export function createDojoUI({ get, set, log }) {
         log('受け流した（ミスにならない）');
       }
     }
+  }
+
+  function startedScroll(k) {
+    ui.lastKind = k;
+    ui.mode = k === 'nono' ? 'paint1' : k === 'sudo' ? 'place' : k === 'beam' ? 'slash' : k === 'lamps' ? 'lamp' : k === 'rooms' ? 'cut' : 'open';
+    ui.elem = 0;
+    ui.tech = null; ui.glow = null; ui.last = null; ui.quitAsk = false; ui.pdone = null;
   }
 
   function act(i, flag) {
@@ -94,17 +104,22 @@ export function createDojoUI({ get, set, log }) {
     const a = b.dataset.dact;
     if (a === 'node') { ui.node = b.dataset.node; ui.last = null; }
     else if (a === 'school') { ui.school = b.dataset.school; ui.node = firstOf(ui.school); ui.last = null; }
-    else if (a === 'view') { ui.view = b.dataset.view; ui.pick = null; ui.slot = null; }
+    else if (a === 'view') { ui.view = b.dataset.view; ui.pick = null; ui.slot = null; ui.pdone = null; }
+    else if (a === 'pschool') { ui.pschool = b.dataset.school; ui.pdone = null; }
+    else if (a === 'plevel') { ui.plevel = Number(b.dataset.level); }
+    else if (a === 'pstart') {
+      const r = startPractice(s, ui.pschool, ui.plevel);
+      if (r.ok) {
+        set(r.state);
+        startedScroll(r.state.dojo.scroll.kind);
+      } else log(r.reason);
+    }
     else if (a === 'card' || a === 'slot' || a === 'unslot' || a === 'left' || a === 'right') lineAct(s, a, b);
     else if (a === 'start') {
       const r = startScroll(s, ui.node);
       if (r.ok) {
         set(r.state);
-        const k = r.state.dojo.scroll.kind;
-        ui.lastKind = k;
-        ui.mode = k === 'nono' ? 'paint1' : k === 'sudo' ? 'place' : k === 'beam' ? 'slash' : k === 'lamps' ? 'lamp' : k === 'rooms' ? 'cut' : 'open';
-        ui.elem = 0;
-        ui.tech = null; ui.glow = null; ui.last = null; ui.quitAsk = false;
+        startedScroll(r.state.dojo.scroll.kind);
       } else log(r.reason);
     } else if (a === 'mode') { ui.mode = b.dataset.mode; ui.tech = null; }
     else if (a === 'elem') { ui.elem = Number(b.dataset.elem); ui.tech = null; }
@@ -394,8 +409,8 @@ export function createDojoUI({ get, set, log }) {
     const key = JSON.stringify([{ ...s.dojo, disciple: null }, ui, s.dojo.disciple?.node ?? null]);
     if (key === lastKey) return;
     lastKey = key;
-    $('dojo-body').innerHTML = s.dojo.scroll ? scrollHtml(s) : viewTabs() + (ui.view === 'line' ? lineHtml(s) : treeHtml(s));
-    if (!s.dojo.scroll && ui.view !== 'line') drawTreeLines(s);
+    $('dojo-body').innerHTML = s.dojo.scroll ? scrollHtml(s) : viewTabs() + (ui.view === 'line' ? lineHtml(s) : ui.view === 'practice' ? practiceHtml(s) : treeHtml(s));
+    if (!s.dojo.scroll && ui.view === 'tree') drawTreeLines(s);
   }
 
   // 樹形図の線：同じ流派の親 → 子。奥義の「3つのうち2つ」は点線。別の流派の親は線を引かない（節の説明に出る）。
@@ -424,6 +439,32 @@ export function createDojoUI({ get, set, log }) {
       }
     }
     svg.innerHTML = lines;
+  }
+
+  // 巻物の見出し（腕だめしは流派と大きさと何枚目か）
+  function titleHtml(s, sc, n) {
+    if (sc.practice) {
+      const done = s.dojo.practice?.solved?.[sc.practice.school] ?? 0;
+      return `<p class="sess-title"><b>腕だめし：${SCHOOLS[sc.practice.school].name}の巻物</b>（${sc.practice.side}×${sc.practice.side}・${done + 1}枚目）</p>`;
+    }
+    return `<p class="sess-title"><b>${n.name}の巻物</b>（${sc.level}/5 → ${sc.level + 1}/5）</p>`;
+  }
+
+  // 腕だめし（遊んだ人の要望 1.1.0）：開いている流派の巻物を、大きさを選んで次々に解く。熟練は入らない。
+  function practiceHtml(s) {
+    const open = PRACTICE_SCHOOLS.filter((k) => schoolOpen(s, k));
+    if (!open.includes(ui.pschool)) ui.pschool = open.includes('sword') ? 'sword' : open[0];
+    const solved = s.dojo.practice?.solved ?? {};
+    let h = '<p class="small">好きな流派の巻物を、大きさを選んで何枚でも解ける。熟練は入らない（強さは変わらない）。変えルールは1枚ごとに入れ替わる（一番小さい物は変えなし）。</p>';
+    if (ui.pdone) h += `<p class="result">解いた！（${SCHOOLS[ui.pdone.school].name}の巻物 ${ui.pdone.solved}枚目${ui.pdone.mistakes ? `・ミス${ui.pdone.mistakes}` : '・ミスなし'}）</p>`;
+    h += '<div class="view-tabs school-tabs">' + open.map((k) =>
+      `<button type="button" data-dact="pschool" data-school="${k}" aria-pressed="${ui.pschool === k}">${SCHOOLS[k].name}<small class="num">${solved[k] ?? 0}枚</small></button>`).join('') + '</div>';
+    const sizes = PRACTICE_SIZES[ui.pschool];
+    if (!(ui.plevel < sizes.length)) ui.plevel = 1;
+    h += '<div class="strikes">' + sizes.map((z, i) =>
+      `<button type="button" class="opt${ui.plevel === i ? ' sel' : ''}" data-dact="plevel" data-level="${i}" aria-pressed="${ui.plevel === i}">${z}×${z}</button>`).join('') + '</div>';
+    h += `<p><button type="button" class="go" data-dact="pstart">${ui.pdone ? '次の巻物' : '解く'}</button></p>`;
+    return h;
   }
 
   function schoolTabs(s) {
@@ -503,7 +544,7 @@ export function createDojoUI({ get, set, log }) {
     const p = sc.puzzle;
     const n = nodeOf(sc.node);
     const need = p.solution.filter((v) => v).length;
-    let h = `<p class="sess-title"><b>${n.name}の巻物</b>（${sc.level}/5 → ${sc.level + 1}/5）</p>`;
+    let h = titleHtml(s, sc, n);
     h += `<p class="small scroll-rule">${p.rules.length ? p.rules.map((r) => `<b>${NONO_RULES[r].name}</b>：${NONO_RULES[r].text}`).join('<br>') : '変えなし：数字は続けて塗るマスの長さ'}</p>`;
     const modes = [['paint1', p.colors === 2 ? '赤で塗る' : '塗る'], ...(p.colors === 2 ? [['paint2', '青で塗る']] : []), ['x', '×']];
     if (ui.mode === 'paint2' && p.colors !== 2) ui.mode = 'paint1';
@@ -536,7 +577,7 @@ export function createDojoUI({ get, set, log }) {
     const sc = s.dojo.scroll;
     const p = sc.puzzle;
     const n = nodeOf(sc.node);
-    let h = `<p class="sess-title"><b>${n.name}の巻物</b>（${sc.level}/5 → ${sc.level + 1}/5）</p>`;
+    let h = titleHtml(s, sc, n);
     const base = `<b>属性の数独</b>：各行・各列・太線の囲みに ${ELEMENT_NAMES.slice(0, p.n).join('・')} が1つずつ`;
     h += `<p class="small scroll-rule">${base}${p.rules.map((r) => `<br><b>${SUDO_RULE_TEXT[r].name}</b>：${SUDO_RULE_TEXT[r].text}${r === 'react' && p.n === 6 ? '・火と風・水と土' : ''}`).join('')}</p>`;
     if (!['place', 'note'].includes(ui.mode)) ui.mode = 'place';
@@ -562,7 +603,7 @@ export function createDojoUI({ get, set, log }) {
     const sc = s.dojo.scroll;
     const p = sc.puzzle;
     const n = nodeOf(sc.node);
-    let h = `<p class="sess-title"><b>${n.name}の巻物</b>（${sc.level}/5 → ${sc.level + 1}/5）</p>`;
+    let h = titleHtml(s, sc, n);
     const base = '<b>鏡</b>：空いたマスに鏡（╱か╲）を置いて、弓の光を全部の的（◎）へ届ける。的には1本ずつ。置いた鏡には全部光が当たる。盤の外の数字はその行・列の鏡の数。岩は光を止める';
     h += `<p class="small scroll-rule">${base}${p.rules.map((r) => `<br><b>${BEAM_RULE_TEXT[r].name}</b>：${BEAM_RULE_TEXT[r].text}`).join('')}</p>`;
     if (!['slash', 'back', 'x'].includes(ui.mode)) ui.mode = 'slash';
@@ -581,7 +622,7 @@ export function createDojoUI({ get, set, log }) {
     const sc = s.dojo.scroll;
     const p = sc.puzzle;
     const n = nodeOf(sc.node);
-    let h = `<p class="sess-title"><b>${n.name}の巻物</b>（${sc.level}/5 → ${sc.level + 1}/5）</p>`;
+    let h = titleHtml(s, sc, n);
     const base = '<b>部屋分け</b>：盤を長方形の部屋に分ける。どの部屋にも数字がちょうど1つで、部屋のマスの数がその数字';
     h += `<p class="small scroll-rule">${base}${p.rules.map((r) => `<br><b>${ROOM_RULE_TEXT[r].name}</b>：${ROOM_RULE_TEXT[r].text}`).join('')}</p>`;
     h += `<div class="dojo-bar"><span class="num">部屋 ${sc.placed.length}/${p.rooms.length}　ミス ${sc.mistakes}</span></div>`;
@@ -598,7 +639,7 @@ export function createDojoUI({ get, set, log }) {
     const sc = s.dojo.scroll;
     const p = sc.puzzle;
     const n = nodeOf(sc.node);
-    let h = `<p class="sess-title"><b>${n.name}の巻物</b>（${sc.level}/5 → ${sc.level + 1}/5）</p>`;
+    let h = titleHtml(s, sc, n);
     const base = '<b>灯り</b>：白いマスに灯りを置いて、白いマスを全部照らす。灯りは縦横に壁か端まで照らす。灯りどうしは照らし合わない。壁の数字は上下左右に接する灯りの数';
     h += `<p class="small scroll-rule">${base}${p.rules.map((r) => `<br><b>${LAMP_RULE_TEXT[r].name}</b>：${LAMP_RULE_TEXT[r].text}`).join('')}</p>`;
     if (!['lamp', 'x'].includes(ui.mode)) ui.mode = 'lamp';
@@ -620,7 +661,7 @@ export function createDojoUI({ get, set, log }) {
     if (sc.kind === 'lamps') return lampsScrollHtml(s);
     const p = sc.puzzle;
     const n = nodeOf(sc.node);
-    let h = `<p class="sess-title"><b>${n.name}の巻物</b>（${sc.level}/5 → ${sc.level + 1}/5）</p>`;
+    let h = titleHtml(s, sc, n);
     h += `<p class="small scroll-rule">${p.rules.length ? p.rules.map((r) => `<b>${RULES[r].name}</b>：${RULES[r].text}`).join('<br>') : '変えなし：数字はまわり8マスの罠の数'}</p>`;
     h += `<div class="dojo-bar"><span class="num">罠 ${p.count}　印 ${sc.flags.length + sc.sure.length}　ミス ${sc.mistakes}${sc.guard ? '　受け流し構え' : ''}</span>` +
       `<span class="mode"><button type="button" data-dact="mode" data-mode="open" aria-pressed="${ui.mode === 'open' && !ui.tech}">開ける</button>` +
@@ -661,7 +702,7 @@ export function createDojoUI({ get, set, log }) {
 
   // ───── 技の並び（判定表 第9回 D3） ─────
   function viewTabs() {
-    return '<div class="view-tabs">' + [['tree', 'ツリー'], ['line', '技の並び']].map(([v, n]) =>
+    return '<div class="view-tabs">' + [['tree', 'ツリー'], ['line', '技の並び'], ['practice', '腕だめし']].map(([v, n]) =>
       `<button type="button" data-dact="view" data-view="${v}" aria-pressed="${ui.view === v}">${n}</button>`).join('') + '</div>';
   }
 

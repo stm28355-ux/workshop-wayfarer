@@ -250,7 +250,7 @@ export function mergeCrafterRank(state) {
 }
 
 function tickCrafters(s, events, locked) {
-  if (isOpen(s, 'crafter:merge')) {
+  if (isOpen(s, 'crafter:merge') && !s.crafter.off) {
     s.crafter.cd -= 1;
     if (s.crafter.cd <= 0) {
       s.crafter.cd = mergeCrafterTicks(s);
@@ -471,6 +471,13 @@ export function nudgeSplit(state, exit, dir) {
     r[to] += 1;
   }
   return setSplit(state, { ratio: r });
+}
+
+// まとめ職人を休ませる（遊んだ人の要望 1.1.0）。off のあいだは荷車に触らない。
+export function setCrafterOn(state, on) {
+  const s = clone(state);
+  s.crafter.off = !on;
+  return { state: s, ok: true };
 }
 
 // マージの職人の「5個を待つ」（判定表 第11回 D6 の一言）。
