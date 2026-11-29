@@ -156,6 +156,8 @@ export function practiceSpec(school, node, size) {
   if (school === 'guard') spec.count = Math.max(1, Math.round((base.count * z * z) / (base.w * base.h)));
   // ピクロス 15×15 は色と合計があると作るのに15秒を超える（tools/practice-check.mjs）。鏡だけ残す
   if (school === 'sword' && z >= 15) spec.rules = spec.rules.filter((r) => r === 'mirror');
+  // 部屋分け 10×10 は「属性の印」と「隠れた数」が両方あると作るのに数分かかる（1.1.1）。隠れた数を外す
+  if (school === 'summon' && z >= 10 && spec.rules.includes('elem')) spec.rules = spec.rules.filter((r) => r !== 'hidden');
   return spec;
 }
 export function practiceCheck(state, school, size) {

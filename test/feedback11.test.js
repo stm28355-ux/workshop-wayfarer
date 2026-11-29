@@ -81,3 +81,15 @@ test('素材の絵はランクで変わる（1〜3・4〜6・7 で3つ）', asyn
     assert.equal(materialArt(k, 32, 6), a[1]);
   }
 });
+
+test('腕だめしの大きい盤は、作るのが遅い変えルールの組を外す（ピクロス15・部屋分け10）', async () => {
+  const { practiceSpec, PRACTICE_SIZES } = await import('../src/core/dojo.js');
+  const { SCHOOLS } = await import('../src/data/schools.js');
+  for (const n of SCHOOLS.sword.tree.filter((x) => !x.locked)) {
+    assert.deepEqual(practiceSpec('sword', n, PRACTICE_SIZES.sword.indexOf(15)).rules.filter((r) => r !== 'mirror'), [], n.id);
+  }
+  for (const n of SCHOOLS.summon.tree.filter((x) => !x.locked)) {
+    const r = practiceSpec('summon', n, PRACTICE_SIZES.summon.indexOf(10)).rules;
+    assert.ok(!(r.includes('elem') && r.includes('hidden')), n.id);
+  }
+});
