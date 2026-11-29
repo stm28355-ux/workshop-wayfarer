@@ -3,7 +3,7 @@ import { APP_VERSION } from '../version.js';
 import { createGame, advance, feed, moveItem, chooseRegion, region, isOpen, restartRun, craftable, retire } from '../core/game.js';
 import { xpToNext } from '../core/hero.js';
 import { heroStats, damageTaken, intervalText, applyCraft } from '../core/gear.js';
-import { rankValue } from '../core/rank.js';
+import { rankValue, RANK_MAX } from '../core/rank.js';
 import { TICKS_PER_SEC, PREP, KINDS } from '../data/balance.js';
 import { load, save, clear } from './save.js';
 import { createForgeUI, craftText } from './forge-ui.js';
@@ -15,6 +15,7 @@ import { activeCards, enemyElem, setLineup } from '../core/lineup.js';
 import { CARDS, ELEMENT_NAMES_JA, WEAKNESS } from '../data/cards.js';
 import { heroArt, enemyArt, materialArt, exitArt } from '../art/sprites.js';
 import { sceneArt } from '../art/scenes.js';
+import { createGuide } from './guide.js';
 
 const params = new URLSearchParams(location.search);
 const SPEED = Math.min(20, Math.max(0.25, Number(params.get('speed')) || 1));
@@ -211,6 +212,7 @@ function prepSecondsFor(value) {
 
 // ---- 時間を進める ----
 function handle(events) {
+  guide.onEvents(events);
   let overflow = 0;
   for (const e of events) {
     if (e.type === 'pickup') recent.pick.push(state.tick);
@@ -351,6 +353,7 @@ function doMove(from, to) {
   }
   state = r.state;
   selected = null;
+  guide.noteMove(r.merged);
   if (r.merged) {
     recent.merge.push(state.tick);
     const until = performance.now() + 450;
@@ -368,6 +371,7 @@ function doFeed(index, exit) {
   if (!r.ok) return;
   state = r.state;
   selected = null;
+  guide.noteFeed(exit);
   if (exit === 'grow' && state.hero.level > before) log(`レベル${state.hero.level}に上がった`, 'good');
 }
 
@@ -461,7 +465,7 @@ $('btn-pause').addEventListener('click', () => {
   $('btn-pause').textContent = paused ? '再開' : '一時停止';
   $('btn-pause').setAttribute('aria-pressed', String(paused));
 });
-$('btn-help').addEventListener('click', () => $('help').showModal());
+$('btn-help').addEventListener('click', () => guide.openHelp());
 $('btn-reset').addEventListener('click', () => {
   if (!confirm('はじめからにしますか？（今の記録は消えます）')) return;
   clear(SLOT);
@@ -476,7 +480,9 @@ $('btn-reset').addEventListener('click', () => {
 function itemHtml(item) {
   const k = KINDS[item.kind];
   // 絵柄 A の素材の絵（判定表 第22回 Q3：文字を絵に置き換え、ランクの数字は右下に残す）
-  return `<span class="item r${item.rank}" style="--c:${k.color}">${materialArt(item.kind, 32)}<i>${item.rank}</i></span>`;
+  // ランクで絵の大きさと形が変わる。ランク7は一番上（もうまとまらない）で金の縁（1.1.0）
+  const max = item.rank >= RANK_MAX;
+  return `<span class="item r${item.rank}${max ? ' max' : ''}" style="--c:${k.color}"${max ? ' title="一番上のランク（もうまとまらない）"' : ''}>${materialArt(item.kind, 32, item.rank)}<i>${max ? '最大' : item.rank}</i></span>`;
 }
 
 let lastBoardKey = '';
@@ -547,6 +553,7 @@ function pruneRates() {
 }
 
 function render(now) {
+  guide.render();
   const s = state;
   const run = s.run;
   const reg = region(run.region);
@@ -779,6 +786,7 @@ for (const b of document.querySelectorAll('.mid-go')) {
 const forgeUI = createForgeUI({ get: () => state, set: (s) => { state = s; }, log });
 const dojoUI = createDojoUI({ get: () => state, set: (s) => { state = s; }, log });
 const autoUI = createAutoUI({ get: () => state, set: (s) => { state = s; }, log });
+const guide = createGuide({ getState: () => state, getMeta: () => meta });
 
 $('version').textContent = APP_VERSION;
 $('speed-note').textContent = (SPEED !== 1 ? `　速さ ×${SPEED}` : '') + (TEST ? `　試す：${TEST}` : '');

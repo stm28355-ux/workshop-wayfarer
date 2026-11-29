@@ -1,10 +1,10 @@
 // 段2 打ち分けと工房の画面。ルールは src/core の関数を呼ぶだけ。
 import {
   isOpen, slotsOf, fuelPower, forgeCheck, forgeStart, forgeStrike, forgeFire, forgeFinish,
-  equipItem, setForgeAuto, upgradeCheck, buyUpgrade, widenTo, mergeCrafterTicks, mergeCrafterRank, setCrafterWait,
+  equipItem, setForgeAuto, upgradeCheck, buyUpgrade, widenTo, mergeCrafterTicks, mergeCrafterRank, setCrafterWait, setCrafterOn,
   craftable,
 } from '../core/game.js';
-import { planOf, mainValue, heroStats, itemKey, baseOf, statOf, intervalText, craftGain } from '../core/gear.js';
+import { planOf, mainValue, heroStats, itemKey, baseOf, statOf, intervalText, craftGain, levelMult } from '../core/gear.js';
 import { preview, canStrike, canFire, score, cellQuality, strikeAmount, hasTool, strikesLeft, targetSeen, LONG_HEAT } from '../core/forge.js';
 import { GEAR, SLOTS, STRIKES, TEMPS, GEAR_KINDS, gearCost, bandOf } from '../data/forge.js';
 import { KINDS, WORKSHOP, TICKS_PER_SEC } from '../data/balance.js';
@@ -93,6 +93,9 @@ export function createForgeUI({ get, set, log }) {
       if (r.ok) set(r.state);
     } else if (act === 'auto') {
       set(setForgeAuto(s, !s.forge.auto).state);
+    } else if (act === 'crafter-on') {
+      set(setCrafterOn(get(), !!get().crafter.off).state);
+      lastShop = '';
     } else if (act === 'wait5') {
       set(setCrafterWait(get(), !get().crafter.wait5).state);
       lastShop = '';
@@ -285,25 +288,26 @@ export function createForgeUI({ get, set, log }) {
     const nowText = statText(now.stat, now.after);
     const critText = statText(now.stat, crit.after);
     const before = now.mode === 'new' ? '' : `今 ${statText(now.stat, now.before)} → `;
-    return `<p class="small gain-line">仕上げると${verb}：${before}<b>${nowText}</b>${sc.crit ? '（会心）' : `　会心なら <b>${critText}</b>`}</p>`;
+    return `<p class="small gain-line">仕上げると${verb}（基礎）：${before}<b>${nowText}</b>${sc.crit ? '（会心）' : `　会心なら <b>${critText}</b>`}</p>`;
   }
 
   function gearHtml(s) {
     const st = heroStats(s);
     const items = Object.entries(s.gear.items);
     let h = '<h3>装備</h3>';
-    h += `<p class="num small">攻撃 ${r1(st.atk)}（${intervalText(st.attackTicks, TICKS_PER_SEC)}秒に1回）　HP ${Math.round(st.maxHp)}${st.guard ? `　受けるダメージ−${r1(st.guard)}` : ''}</p>`;
+    h += `<p class="num small">勇者の今：攻撃 ${r1(st.atk)}（${intervalText(st.attackTicks, TICKS_PER_SEC)}秒に1回）　HP ${Math.round(st.maxHp)}${st.guard ? `　受けるダメージ−${r1(st.guard)}` : ''}${st.taken < 1 ? `　受けるダメージ−${r1((1 - st.taken) * 100)}%` : ''}</p>`;
+    h += '<p class="quiet small">装備の数字は<b>基礎</b>（打った物の値）。武器・鎧・盾はレベルで伸び、右の「今」が勇者に効いている分。</p>';
     if (items.length === 0) return h + '<p class="quiet small">まだ何も打っていない。</p>';
     for (const slot of ['weapon', 'armor']) {
       const mine = items.filter(([, it]) => it.slot === slot);
       if (mine.length === 0) continue;
       h += `<div class="gear-row"><span class="step-name">${SLOTS[slot].name}</span>` + mine.map(([k, it]) => {
         const on = s.gear.equip[slot] === k;
-        return `<button type="button" class="opt${on ? ' sel' : ''}" data-act="equip" data-slot="${slot}" data-key="${k}" aria-pressed="${on}">${itemLine(it)}</button>`;
+        return `<button type="button" class="opt${on ? ' sel' : ''}" data-act="equip" data-slot="${slot}" data-key="${k}" aria-pressed="${on}">${itemLine(it, s)}</button>`;
       }).join('') + '</div>';
     }
     const acc = items.filter(([, it]) => it.slot === 'accessory');
-    if (acc.length) h += '<div class="gear-row"><span class="step-name">アクセサリー</span>' + acc.map(([, it]) => `<span class="opt static">${itemLine(it)}</span>`).join('') + '</div>';
+    if (acc.length) h += '<div class="gear-row"><span class="step-name">アクセサリー</span>' + acc.map(([, it]) => `<span class="opt static sel" title="アクセサリーは持っている物が全部効く">${itemLine(it, s)}</span>`).join('') + '</div>';
     if (isOpen(s, 'crafter:forge')) {
       h += `<p class="small">鍛冶職人：<button type="button" class="mini wide" data-act="auto" aria-pressed="${s.forge.auto}">${s.forge.auto ? '打っている（止める）' : '止めている（打たせる）'}</button>` +
         `<br><span class="quiet">装備中の武器・防具とアクセサリーを、手で出した一番の手順で順に打つ（10秒に1回）。</span></p>`;
@@ -311,10 +315,17 @@ export function createForgeUI({ get, set, log }) {
     return h;
   }
 
-  function itemLine(it) {
+  // 装備の1行：基礎（打った物の値）と、武器・鎧・盾はレベルを掛けた「今」（遊んだ人の要望 1.1.0：基礎値がどれか分かりにくい）
+  function itemLine(it, s) {
     const stat = statOf(it.kind, it.slot);
     const adds = Object.entries(it.adds).map(([t, n]) => `格${t} ${n}/${GEAR.addCap}`).join('・');
-    return `<span class="gear-art">${gearArt(it.kind, it.slot, 20)}</span>${gearName(it.kind, it.slot)} 格${it.tier}<small>${statText(stat, mainValue(it))}${adds ? `・加算 ${adds}` : ''}</small>`;
+    const v = mainValue(it);
+    let now = '';
+    if (s && (stat === 'weapon' || stat === 'hp' || stat === 'guard')) {
+      const m = levelMult(s.hero.level) * (stat === 'weapon' ? GEAR_KINDS[it.kind].weapon.atk : 1);
+      now = ` → 今 ${statText(stat, v * m).replace(/^.*?([＋−])/, '$1')}`;
+    }
+    return `<span class="gear-art">${gearArt(it.kind, it.slot, 20)}</span>${gearName(it.kind, it.slot)} 格${it.tier}<small>基礎 ${statText(stat, v)}${now}${adds ? `<br>加算 ${adds}` : ''}</small>`;
   }
 
   let lastShop = '';
@@ -335,14 +346,15 @@ export function createForgeUI({ get, set, log }) {
     });
     const crafter = isOpen(s, 'crafter:merge') ? `まとめ職人：${r1(mergeCrafterTicks(s) / TICKS_PER_SEC)}秒に1回、ランク${mergeCrafterRank(s)}までを合わせる` : 'まとめ職人は地域2のボスで来る';
     const wait = isOpen(s, 'crafter:merge') ? !!s.crafter.wait5 : null;
-    const key = JSON.stringify([s.stock.workshop, rows, crafter, wait]);
+    const on = !s.crafter.off;
+    const key = JSON.stringify([s.stock.workshop, rows, crafter, wait, on]);
     if (key === lastShop) return;
     lastShop = key;
     $('workshop').innerHTML = `<h3>工房 <span class="num quiet">たまった ${s.stock.workshop}</span></h3>` +
       rows.map(([w, ok, cost, what, why]) => `<button type="button" class="opt shop" data-act="upgrade" data-what="${w}" ${ok ? '' : 'disabled'} title="${why}">` +
         `${WORKSHOP[w].name}<small class="num">${what}</small><small class="num">${cost ? `費用 ${cost}` : why}</small></button>`).join('') +
       `<p class="quiet small">${crafter}</p>` +
-      (wait === null ? '' : `<p class="small"><button type="button" class="mini wide" data-act="wait5" aria-pressed="${wait}">5個を待つ：${wait ? '入' : '切'}</button> <span class="quiet">入にすると5個そろうまでまとめない（空きが2マス以下なら3個でも）</span></p>`);
+      (wait === null ? '' : `<p class="small"><button type="button" class="mini wide" data-act="crafter-on" aria-pressed="${on}">まとめ職人：${on ? '働く' : '休み'}</button> <button type="button" class="mini wide" data-act="wait5" aria-pressed="${wait}" ${on ? '' : 'disabled title="まとめ職人が休みのあいだは使わない"'}>5個を待つ：${wait ? '入' : '切'}</button><br><span class="quiet">休みにすると荷車に触らない。5個を待つを入にすると5個そろうまでまとめない（空きが2マス以下なら3個でも）</span></p>`);
   }
 
   return { render, ui };

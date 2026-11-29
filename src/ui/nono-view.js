@@ -20,6 +20,7 @@ export function nonoBoardHtml(sc) {
   const hintAt = new Map((sc.hints ?? []).map((x) => [x.at, x]));
   const cls0 = ['nono'];
   if (p.colors === 2) cls0.push('colors');
+  if (p.w >= 10) cls0.push('big'); // 腕だめしの大きい盤はマスを小さく（1.1.0）
   let h = `<div class="${cls0.join(' ')}" style="--w:${p.w}" role="grid" aria-label="巻物の盤"><div class="nono-corner"></div>`;
   for (let x = 0; x < p.w; x++) h += `<div class="nono-clue col${done(lines[p.h + x].cells) ? ' done' : ''}">${clueHtml(p, p.clues.cols[x])}</div>`;
   for (let y = 0; y < p.h; y++) {
